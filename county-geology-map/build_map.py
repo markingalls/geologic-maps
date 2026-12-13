@@ -62,9 +62,11 @@ ap.add_argument("--out", help="output PNG path (default <state>_<county>_geology
 ap.add_argument("--logo-corner", choices=["bottom-right", "top-right", "top-left", "bottom-left"],
                 default="bottom-right",
                 help="where the logo sits inside the map frame (move it off the county)")
-ap.add_argument("--palette", choices=["standard", "cvd"], default="standard",
+ap.add_argument("--palette", choices=["standard", "cvd", "hc"], default="standard",
                 help="cvd: colorblind-friendly variant (Okabe-Ito hues, hatching to "
-                     "separate related units, grayscale highways)")
+                     "separate related units, grayscale highways); hc: high-contrast "
+                     "colorblind variant (cvd plus stronger light/dark steps between "
+                     "units, dark unit outlines, bolder hatching, haloed folds)")
 ap.add_argument("--no-detail", action="store_true",
                 help="draw detail classes (CRB formations, loess, flood deposits) "
                      "in their parent class's color")
@@ -100,13 +102,38 @@ CVD = {  # class: (fill, hatch)
     "precambrian": ("#9E9E9E", "xxx"),
     "ice": ("#FFFFFF", None),
 }
+# High-contrast variant (--palette hc): the cvd idea, but neighboring units
+# also differ strongly in lightness, so they separate even in grayscale or
+# for viewers with low contrast sensitivity. Young Cenozoic volcanics swap
+# vermilion (which reads as a darker orange under red-green colorblindness)
+# for Okabe-Ito blue, the most robust contrast to orange; pale surficial
+# units are told apart by hatching rather than by near-identical creams.
+HC = dict(CVD, **{
+    "surficial": ("#F0E442", None),
+    "surficial_loess": ("#F0E442", "...."),
+    "surficial_flood": ("#F0E442", "////"),
+    "cz_sedimentary": ("#E69F00", None),
+    "cz_volcanic": ("#0072B2", None),
+    "plutonic": ("#009E73", "xxx"),
+    "mz_pz_sedimentary": ("#0072B2", "\\\\\\"),
+    "metamorphic": ("#A8A8A8", None),
+    "ultramafic": ("#333333", None),
+    "precambrian": ("#A8A8A8", "xxx"),
+})
+CVD_LIKE = args.palette in ("cvd", "hc")
 HATCH_COLOR = "#2b2a26"
-if args.palette == "cvd":
+HATCH_ALPHA = 0.55
+UNIT_EDGE = None  # None = edge in the unit's own color
+if CVD_LIKE:
     plt.rcParams["hatch.linewidth"] = 0.6
     _classes = load_classes()
+    _table = HC if args.palette == "hc" else CVD
     for c in _classes:
-        if c["key"] in CVD:
-            c["color"], c["hatch"] = CVD[c["key"]]
+        if c["key"] in _table:
+            c["color"], c["hatch"] = _table[c["key"]]
+    if args.palette == "hc":
+        plt.rcParams["hatch.linewidth"] = 0.9
+        HATCH_COLOR, HATCH_ALPHA, UNIT_EDGE = "#111111", 0.9, "#3a3a3a"
     load_classes = lambda: _classes  # noqa: E731  (shared list for the rest of the script)
     MOTORWAY_COLOR = TRUNK_COLOR = SECONDARY_COLOR = "white"
 CLASSES = load_classes()
@@ -161,7 +188,11 @@ if has_dashed:
                                 label="Fault, concealed"))
 FOLD_COLOR = "#6B3FA0"  # purple: reads on every unit color, distinct from black faults
 if args.palette == "cvd":
-    FOLD_COLOR = "#003F7F"  # dark blue: distinct from black faults and the reddish-purple basalt
+    FOLD_COLOR = "#003F7F"
+# hc: near-black folds with a white halo, readable on blue, orange and yellow
+FOLD_FX = [pe.withStroke(linewidth=2.2, foreground="white")] if args.palette == "hc" else None
+if args.palette == "hc":
+    FOLD_COLOR = "#111111"  # dark blue: distinct from black faults and the reddish-purple basalt
 
 
 class FoldHandle:
@@ -175,12 +206,12 @@ class FoldHandler(HandlerBase):
     def create_artists(self, legend, orig, x0, y0, width, height, fontsize, trans):
         cy, cx, arm = y0 + height / 2, x0 + width / 2, height * 0.95
         arts = [Line2D([x0, x0 + width], [cy, cy], color=FOLD_COLOR, linewidth=1.2,
-                       transform=trans)]
+                       transform=trans, path_effects=FOLD_FX)]
         for side in (1, -1):
             tip, base = (cy + side * arm, cy) if orig.kind == "anticline" else (cy + side * 0.15 * arm, cy + side * arm)
             arts.append(FancyArrowPatch((cx, base), (cx, tip), arrowstyle="-|>,head_length=3,head_width=2",
                                         color=FOLD_COLOR, linewidth=1.0, shrinkA=0, shrinkB=0,
-                                        transform=trans))
+                                        transform=trans, path_effects=FOLD_FX))
         return arts
 
 
@@ -193,7 +224,7 @@ other_handles += [
     Line2D([0], [0], color=MOTORWAY_COLOR, linewidth=2.2, label="Freeway"),
     Line2D([0], [0], color=TRUNK_COLOR, linewidth=2.2, label="Major highway"),
     Line2D([0], [0], color=SECONDARY_COLOR, linewidth=1.2, label="State highway"),
-] if args.palette != "cvd" else [
+] if not CVD_LIKE else [
     Line2D([0], [0], color="white", linewidth=3.0, label="Freeway",
            path_effects=[pe.Stroke(linewidth=5.6, foreground="#111111"), pe.Normal()]),
     Line2D([0], [0], color="white", linewidth=2.0, label="Major highway",
@@ -294,11 +325,16 @@ ax.add_geometries([clean_polygon(g) for g in _cb.to_crs(4326).geometry], crs=pc,
 for key, geoms in by_class.items():
     if key == "water":
         continue  # drawn later, above other lines' base but under highways/faults
+    if UNIT_EDGE:
+        # hc: outline each class's dissolved area, so the dark line marks
+        # only boundaries between different units, not internal polygon seams
+        geoms = [unary_union([g.buffer(0) for g in geoms])]
     ax.add_geometries(geoms, crs=pc, facecolor=BY_KEY[key]["color"],
-                      edgecolor=BY_KEY[key]["color"], linewidth=0.2, zorder=2)
+                      edgecolor=UNIT_EDGE or BY_KEY[key]["color"], linewidth=0.3 if UNIT_EDGE else 0.2,
+                      zorder=2)
     if BY_KEY[key].get("hatch"):
         ax.add_geometries(geoms, crs=pc, facecolor="none", edgecolor=HATCH_COLOR,
-                          linewidth=0, hatch=BY_KEY[key]["hatch"], alpha=0.55, zorder=2.01)
+                          linewidth=0, hatch=BY_KEY[key]["hatch"], alpha=HATCH_ALPHA, zorder=2.01)
 
 # ---------- states + counties ----------
 # Full-resolution TIGER boundaries (fetch_geology.py), so the county
@@ -342,13 +378,13 @@ for f in roads2["features"]:
     (motorway_geoms if cls == "freeway" else trunk_geoms if cls == "major" else sec_geoms).append(
         shape(f["geometry"]))
 ROAD_STYLE = ([(sec_geoms, SECONDARY_COLOR, 0.9, 4.0), (trunk_geoms, TRUNK_COLOR, 1.3, 4.2),
-               (motorway_geoms, MOTORWAY_COLOR, 1.5, 4.4)] if args.palette != "cvd" else
+               (motorway_geoms, MOTORWAY_COLOR, 1.5, 4.4)] if not CVD_LIKE else
               [(sec_geoms, "white", 0.7, 4.0), (trunk_geoms, "white", 1.4, 4.2),
                (motorway_geoms, "white", 2.2, 4.4)])
 # cvd: grayscale casing, darker and wider for bigger roads, so class reads by weight
 CASING = {4.0: ("#6e6e6e", 1.0), 4.2: ("#3c3c3c", 1.6), 4.4: ("#111111", 2.0)}
 for geoms, color, lw, z in ROAD_STYLE:
-    if args.palette == "cvd":
+    if CVD_LIKE:
         cc, extra = CASING[z]
         ax.add_geometries(geoms, crs=pc, facecolor="none", edgecolor=cc,
                           linewidth=lw + extra, zorder=z - 0.05)
@@ -384,7 +420,8 @@ def fold_symbol(line, kind):
             tip, base = base + side * normal * 0.15 * arm, mid + side * normal * arm
         ax.annotate("", xy=tip, xytext=base, xycoords="data",
                     arrowprops=dict(arrowstyle="-|>,head_length=0.35,head_width=0.2",
-                                    color=FOLD_COLOR, linewidth=1.0, shrinkA=0, shrinkB=0),
+                                    color=FOLD_COLOR, linewidth=1.0, shrinkA=0, shrinkB=0,
+                                    path_effects=FOLD_FX),
                     zorder=5.6)
 
 
@@ -392,7 +429,7 @@ for f in folds["features"]:
     g = shape(f["geometry"])
     ax.add_geometries([g], crs=pc, facecolor="none", edgecolor=FOLD_COLOR, linewidth=1.0,
                       linestyle=(0, (3, 2)) if f["properties"]["concealed"] else "solid",
-                      zorder=5.5)
+                      path_effects=FOLD_FX, zorder=5.5)
     for part in getattr(g, "geoms", [g]):
         if part.length > 0.03:  # skip slivers left by clipping at the county line
             fold_symbol(part, f["properties"]["type"])

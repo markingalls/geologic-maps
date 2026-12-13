@@ -51,6 +51,14 @@ whole series: all 39 Washington and 36 Oregon counties.
   Basalt formations, white-cored grayscale highways told apart by weight,
   and dark-blue folds. It's a per-map option. The series' shared colors
   are unchanged.
+- `build_map.py ... --palette hc` -- high-contrast colorblind variant:
+  the cvd treatment, plus big light/dark steps between units (Okabe-Ito
+  yellow, orange and blue, so units separate even in grayscale), Cenozoic
+  volcanics in blue instead of vermilion (vermilion reads as dark orange
+  under red-green colorblindness), hatching instead of near-identical
+  creams for loess and flood deposits, dark outlines between units, bolder
+  hatching, and near-black folds with a white halo. Example:
+  `python3 build_map.py --state WA --county Jefferson --palette hc --out wa_jefferson_geology_hc.png`
 - `requirements.txt` / `setup.sh` -- Python + system dependencies.
 
 ## Usage
