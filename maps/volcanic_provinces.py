@@ -19,6 +19,7 @@ PROVINCES = {
     "cascade_arc": "#D7442E",
     "simcoe": "#D45FA0",
     "high_lava_plains": "#9B5FB5",
+    "yellowstone": "#9E1B32",
     "strawberry": "#34508A",
     "crb": "#E39B2D",
     "eocene_oligocene": "#73AD3C",
@@ -43,8 +44,11 @@ LABELS = {
     "OR": {
         "cascade_arc": ("Cascade Arc volcanic rocks",
                         "Western & High Cascades; ~40 million years ago to today"),
+        "yellowstone": ("Yellowstone hotspot volcanic fields",
+                        "the hotspot's first eruptions: McDermitt caldera & Lake Owyhee; "
+                        "~16.5–15 million years ago"),
         "high_lava_plains": ("High Lava Plains & SE Oregon volcanic fields",
-                             "Newberry, Owyhee & McDermitt; ~17 million years ago to today"),
+                             "Newberry, Harney Basin & Winema; ~15 million years ago to today"),
         "strawberry": ("Strawberry Volcanics",
                        "Strawberry Mountains volcanic field; ~16–15 million years ago"),
         "crb": ("Columbia River Basalt", "incl. Steens Basalt; ~17–6 million years ago"),
@@ -67,9 +71,12 @@ OR_GROUPS = {
     "high_lava_plains": {"High Lava Plains Volcanic Province", "Harney Basin Volcanic Field",
                          "Winema Volcanic Field", "Early Winema Volcanic Field",
                          "Quaternary Winema Volcanic Field",
-                         "Powder River Volcanic Field", "Oregon-Idaho Graben",
-                         "Lake Owyhee Volcanic Field", "McDermitt Volcanic Field",
-                         "Northern Nevada Volcanics", "Kivett Volcanics"},
+                         "Powder River Volcanic Field", "Kivett Volcanics"},
+    # The Yellowstone hotspot's plume-head eruptions, ~16.5-15 Ma: the
+    # McDermitt caldera complex (the oldest caldera on the hotspot track),
+    # the Lake Owyhee field and the Oregon-Idaho Graben beside it.
+    "yellowstone": {"McDermitt Volcanic Field", "Northern Nevada Volcanics",
+                    "Lake Owyhee Volcanic Field", "Oregon-Idaho Graben"},
     "strawberry": {"Strawberry Volcanics"},
     "eocene_oligocene": {"John Day/Clarno Group", "Paleogene volcanic rocks"},
     "siletzia": {"Siletz Terrane", "Yachats-Tillamook Group", "Coastal Alkalic Basalts",
@@ -123,6 +130,11 @@ def _wa(p, cls, lon, lat):
     if cls != "cz_volcanic":
         return None
     if CRESCENT.search(f"{p.get('name')} {p.get('desc')}") or "(c)" in (p.get("code") or ""):
+        return "siletzia"
+    # Anything Eocene-to-Oligocene west of -123 is Olympic / Willapa Hills
+    # basalt, e.g. the Olympic core's OEvb ("Oligocene-Eocene" pillow basalt
+    # and greenstone) -- there's no Cascade Arc rock that far west.
+    if lon < -123.0 and re.search(r"Eocene", age, re.I) and not re.search(r"Miocene", age, re.I):
         return "siletzia"
     if eocene_only:
         if lon < -123.0:
