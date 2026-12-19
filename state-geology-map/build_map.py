@@ -4,6 +4,7 @@ files fetch_state.py wrote:
 
     python3 build_map.py --state WA   ->  wa_volcanic_rocks.png
     python3 build_map.py --state OR   ->  or_volcanic_rocks.png
+    python3 build_map.py --state WA --palette cvd  ->  wa_volcanic_rocks_cvd.png
 
 A thematic map in the spirit of the classic "Volcanic Rocks of Idaho"
 figure: each volcanic province (plus granitic intrusive rocks) gets one
@@ -69,11 +70,20 @@ ap.add_argument("--state", required=True, type=str.upper, choices=sorted(STATE_I
 ap.add_argument("--logo-corner", choices=["bottom-right", "top-right"],
                 help="where the logo sits inside the map frame (default: off the state -- "
                      "top-right for OR, whose southeast corner reaches the frame)")
-ap.add_argument("--out", help="output PNG path (default <state>_volcanic_rocks.png)")
+ap.add_argument("--palette", choices=["standard", "cvd"], default="standard",
+                help="cvd: colorblind-friendly variant (Okabe-Ito hues, hatching where "
+                     "two provinces share a hue), like ../county-geology-map's")
+ap.add_argument("--out", help="output PNG path (default <state>_volcanic_rocks[_cvd].png)")
 args = ap.parse_args()
 st = args.state.lower()
 logo_corner = args.logo_corner or {"OR": "top-right"}.get(args.state, "bottom-right")
 state_fips, state_name = STATE_INFO[args.state]
+
+# province -> (fill, hatch)
+COLOR = (vp.PROVINCES_CVD if args.palette == "cvd" else
+         {k: (c, None) for k, c in vp.PROVINCES.items()})
+HATCH_COLOR = "#2b2a26"
+plt.rcParams["hatch.linewidth"] = 0.6
 
 provinces = {f["properties"]["province"]: clean_polygon(shape(f["geometry"]))
              for f in json.load(open(f"data/{st}_provinces.geojson"))["features"]}
@@ -155,7 +165,8 @@ for r, h in zip(grid, row_h):
         k, title, lines = e
         x = LEFT + col * col_w
         fig.patches.append(Rectangle((x, y_top - SW_H), SW_W, SW_H, transform=fig.transFigure,
-                                     facecolor=vp.PROVINCES[k], edgecolor=INK, linewidth=0.5))
+                                     facecolor=COLOR[k][0], hatch=COLOR[k][1],
+                                     edgecolor=HATCH_COLOR if COLOR[k][1] else INK, linewidth=0.5))
         fig.text(x + TEXT_DX, y_top + 0.002, title, fontproperties=f_med, fontsize=TITLE_PT,
                  color=INK, va="top")
         fig.text(x + TEXT_DX, y_top - 0.022, "\n".join(lines), fontproperties=f_reg,
@@ -223,8 +234,11 @@ ax.add_geometries([state_land], crs=pc, facecolor=STATE_LAND, edgecolor="none", 
 
 # ---------- provinces ----------
 for k in keys:
-    ax.add_geometries([provinces[k]], crs=pc, facecolor=vp.PROVINCES[k],
-                      edgecolor=vp.PROVINCES[k], linewidth=0.15, zorder=2)
+    ax.add_geometries([provinces[k]], crs=pc, facecolor=COLOR[k][0],
+                      edgecolor=COLOR[k][0], linewidth=0.15, zorder=2)
+    if COLOR[k][1]:
+        ax.add_geometries([provinces[k]], crs=pc, facecolor="none", edgecolor=HATCH_COLOR,
+                          linewidth=0, hatch=COLOR[k][1], alpha=0.6, zorder=2.01)
 
 # ---------- water on top (lakes, reservoirs, the Columbia, Puget Sound) ----------
 ax.add_geometries([g for g in water if not g.is_empty], crs=pc, facecolor=WATER,
@@ -359,7 +373,7 @@ fig.text(map_pos.x0, map_pos.y1 + 0.018, f"Volcanic Rocks of {state_name}",
 fig.text(0.5, 0.014, f"{CREDIT[args.state]} / US Census / Natural Earth — Ingalls Weather",
          fontproperties=f_reg, fontsize=8.5, color="#5a584f", ha="center")
 
-out = args.out or f"{st}_volcanic_rocks.png"
+out = args.out or f"{st}_volcanic_rocks{'_cvd' if args.palette == 'cvd' else ''}.png"
 os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 plt.savefig(out, facecolor=fig.get_facecolor(), dpi=DPI)
 print(f"saved {out}")

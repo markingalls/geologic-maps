@@ -27,6 +27,31 @@ PROVINCES = {
     "intrusive": "#86B4EA",
 }
 
+# Colorblind-friendly variant (build_map.py --palette cvd): Okabe-Ito hues,
+# assigned so that provinces that touch differ in lightness or on the
+# blue-yellow axis (which protanopia and deuteranopia keep), checked with
+# simulated protan/deutan/tritan renders. Vermillion, orange and reddish
+# purple all turn to olive under protan/deutan and to reds under tritan,
+# so no two of them touch: the Columbia River Basalt, which borders nearly
+# every other province, is orange *and* hatched; the High Lava Plains
+# (next to the Cascades and the CRB) are sky blue. Two pairs share a hue
+# and never touch -- Simcoe (WA) takes the High Lava Plains' sky blue (OR),
+# and the small McDermitt caldera the Cascades' vermillion -- the second
+# of each hatched. Intrusive rocks' purple and the Eocene / John Day green
+# both turn mid-gray under protan/deutan and touch in the North Cascades and
+# Blue Mountains, so intrusive rocks are hatched too (against the CRB's).
+PROVINCES_CVD = {  # key: (fill, hatch)
+    "cascade_arc": ("#D55E00", None),
+    "simcoe": ("#56B4E9", "...."),
+    "high_lava_plains": ("#56B4E9", None),
+    "yellowstone": ("#D55E00", "xxx"),
+    "strawberry": ("#F0E442", None),
+    "crb": ("#E69F00", "///"),
+    "eocene_oligocene": ("#009E73", None),
+    "siletzia": ("#0072B2", None),
+    "intrusive": ("#CC79A7", "\\\\\\"),
+}
+
 LABELS = {
     "WA": {
         "cascade_arc": ("Cascade Arc volcanic rocks",

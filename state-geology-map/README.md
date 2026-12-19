@@ -46,6 +46,14 @@ and is cut out of the other provinces.
   100-mile scale bar. The extent grows until the logo and scale-bar
   corners are clear of the state. `--logo-corner` moves the logo; OR
   defaults to top-right.
+- `build_map.py ... --palette cvd` -- colorblind-friendly variant,
+  `<st>_volcanic_rocks_cvd.png`: Okabe-Ito hues
+  (`volcanic_provinces.PROVINCES_CVD`), assigned so that provinces that
+  touch differ in lightness or on the blue-yellow axis, with hatching
+  where that isn't enough (Columbia River Basalt `///`, intrusive rocks
+  `\\\`) and on the second province of each shared hue (Simcoe dots,
+  McDermitt cross-hatch). Checked against simulated protanopia,
+  deuteranopia and tritanopia.
 
 ## Usage
 
@@ -55,6 +63,7 @@ python3 fetch_state.py --state WA    # ~1 min
 python3 build_map.py --state WA
 python3 fetch_state.py --state OR    # ~5 min (OGDC-7 is ~100 MB, 120k units)
 python3 build_map.py --state OR
+python3 build_map.py --state OR --palette cvd   # colorblind-friendly variant
 ```
 
 ## Notes
