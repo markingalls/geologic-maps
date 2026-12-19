@@ -13,6 +13,9 @@ these files preserved.
   water, and cities, with local legend wording drawn from the source data.
   `run_all.py` renders the whole series (39 WA + 36 OR counties), and
   `--palette cvd` renders a colorblind-friendly variant.
+- [`state-geology-map/`](state-geology-map/) — square "Volcanic Rocks of
+  Washington / Oregon" statewide maps: the Cascade Arc, Columbia River
+  Basalt, Siletzia, High Lava Plains and other volcanic provinces.
 - [`wallowa-geology-map/`](wallowa-geology-map/) — geologic map of Wallowa
   County, OR with mapped faults and the most recent M3+ earthquake.
 - [`wallowa-earthquakes-map/`](wallowa-earthquakes-map/) — every M3.0+

@@ -1,0 +1,121 @@
+"""
+Groups map units into the volcanic provinces (plus granitic intrusive
+rocks) shown on the statewide "Volcanic Rocks of <state>" maps in
+../state-geology-map. Every other unit -- sediments, metamorphic rocks,
+older accreted volcanic arcs -- is left blank on those maps.
+
+Input is one unit's properties as written by fetch_state.py (its shared
+color `class` from geology_wadnr / geology_ogdc, plus the source's own
+name/age/terrane fields) and a point inside it, since in Washington the
+province of an Eocene lava depends on where it is.
+
+Province keys are shared by both states, so a province has one color on
+both maps; the legend wording is per state.
+"""
+import re
+
+# Legend order (youngest province first, intrusive rocks last) and colors.
+PROVINCES = {
+    "cascade_arc": "#D7442E",
+    "high_lava_plains": "#9B5FB5",
+    "crb": "#E39B2D",
+    "eocene_oligocene": "#73AD3C",
+    "siletzia": "#2C8C87",
+    "intrusive": "#86B4EA",
+}
+
+LABELS = {
+    "WA": {
+        "cascade_arc": ("Cascade Arc volcanic rocks",
+                        "Rainier, St. Helens, Adams & older arc lavas; ~42 million years ago to today"),
+        "crb": ("Columbia River Basalt", "flood basalts, ~17–6 million years ago"),
+        "eocene_oligocene": ("Eocene volcanic rocks",
+                             "Sanpoil, Klondike Mountain & Naches; ~55–45 million years ago"),
+        "siletzia": ("Crescent Formation basalts",
+                     "Siletzia seafloor & seamounts; ~55–45 million years ago"),
+        "intrusive": ("Granite & other intrusive rocks",
+                      "North Cascades, Okanogan & Kaniksu batholiths"),
+    },
+    "OR": {
+        "cascade_arc": ("Cascade Arc volcanic rocks",
+                        "Western & High Cascades; ~40 million years ago to today"),
+        "high_lava_plains": ("High Lava Plains & SE Oregon volcanic fields",
+                             "Newberry, Owyhee & McDermitt; ~17 million years ago to today"),
+        "crb": ("Columbia River Basalt", "incl. Steens Basalt; ~17–6 million years ago"),
+        "eocene_oligocene": ("John Day & Clarno volcanic rocks", "~54–20 million years ago"),
+        "siletzia": ("Coast Range basalts",
+                     "Siletz River Volcanics (Siletzia) & Tillamook; ~56–35 million years ago"),
+        "intrusive": ("Granite & other intrusive rocks", "Klamath & Blue Mountains plutons"),
+    },
+}
+
+ORDER = {st: [k for k in PROVINCES if k in LABELS[st]] for st in LABELS}
+
+# ---------- Oregon: OGDC-7's ThematicTerraneGroup names the province ----------
+OR_GROUPS = {
+    "cascade_arc": {"Late High Cascade Volcanics", "Early High Cascade Volcanics",
+                    "Late Western Cascade Volcanics", "Early Western Cascade Volcanics",
+                    "Little Butte Volcanics", "Boring Volcanic Field", "Dalles Group",
+                    "Goble Group", "Hembre Ridge-Three Rivers Group", "Willamette Group"},
+    "high_lava_plains": {"High Lava Plains Volcanic Province", "Harney Basin Volcanic Field",
+                         "Winema Volcanic Field", "Early Winema Volcanic Field",
+                         "Quaternary Winema Volcanic Field", "Strawberry Volcanics",
+                         "Powder River Volcanic Field", "Oregon-Idaho Graben",
+                         "Lake Owyhee Volcanic Field", "McDermitt Volcanic Field",
+                         "Northern Nevada Volcanics", "Kivett Volcanics"},
+    "eocene_oligocene": {"John Day/Clarno Group", "Paleogene volcanic rocks"},
+    "siletzia": {"Siletz Terrane", "Yachats-Tillamook Group", "Coastal Alkalic Basalts",
+                 "Coastal Intrusives Group", "Elkton-Yamhill Group"},
+}
+OR_BY_GROUP = {g: k for k, gs in OR_GROUPS.items() for g in gs}
+# The Cascade crest, roughly: generic "Neogene" / "Quaternary" volcanic
+# units west of this are Cascade Arc, east of it High Lava Plains & the
+# volcanic fields of eastern Oregon (Newberry sits just east, at -121.2).
+OR_CASCADE_EAST_LON = -121.35
+
+
+def _or(p, cls, lon):
+    group = (p.get("group") or "").strip()
+    if cls == "plutonic":
+        # mafic sills of the Coast Range belong with its basalts
+        return "siletzia" if OR_BY_GROUP.get(group) == "siletzia" else "intrusive"
+    if re.search(r"Columbia River", p.get("name") or ""):
+        return "crb"
+    if cls != "cz_volcanic":
+        return None
+    if group in OR_BY_GROUP:
+        return OR_BY_GROUP[group]
+    return "cascade_arc" if lon < OR_CASCADE_EAST_LON else "high_lava_plains"
+
+
+# ---------- Washington: DNR 1:250k units are generic, so age + place ----------
+CRESCENT = re.compile(r"Cres?cent|Metchosin", re.I)
+
+
+def _wa(p, cls, lon, lat):
+    age = p.get("age") or ""
+    eocene_only = re.fullmatch(r"\s*(lower |middle |upper )?Eocene\s*", age, re.I) is not None
+    if cls == "plutonic":
+        # Eocene gabbro/diabase sills in the Crescent Formation (Black Hills, Willapa Hills)
+        if eocene_only and lon < -122.8 and re.search(r"basic|mafic|gabbro|diabase", p.get("name") or "", re.I):
+            return "siletzia"
+        return "intrusive"
+    if cls != "cz_volcanic":
+        return None
+    if CRESCENT.search(f"{p.get('name')} {p.get('desc')}") or "(c)" in (p.get("code") or ""):
+        return "siletzia"
+    if eocene_only:
+        if lon < -123.0:
+            return "siletzia"           # Olympic & Willapa Hills basalts
+        if lat > 47.0 or lon > -121.0:
+            return "eocene_oligocene"   # Naches, Barlow Pass, Teanaway; Sanpoil & Klondike Mtn.
+        return "cascade_arc"            # SW WA: Northcraft & Goble, the earliest arc lavas
+    return "cascade_arc"
+
+
+def classify(state, p, lon, lat):
+    """Province key for one unit, or None if it isn't shown."""
+    cls = p["class"]
+    if cls.startswith("crb"):
+        return "crb"
+    return _wa(p, cls, lon, lat) if state == "WA" else _or(p, cls, lon)
