@@ -26,7 +26,8 @@ import matplotlib.patheffects as pe
 from matplotlib.patches import Rectangle
 import cartopy.crs as ccrs
 import numpy as np
-from shapely.geometry import shape
+import shapely
+from shapely.geometry import box, shape
 from shapely.ops import unary_union
 
 MAPS_DIR = "../maps"
@@ -49,16 +50,6 @@ WATER_EDGE = "#7FA6C8"
 NEIGHBOR_LAND = "#e3e1da"
 STATE_LAND = "white"
 
-# Major volcanoes, labeled with a triangle.
-VOLCANOES = {
-    "WA": [("Mount Baker", -121.8145, 48.7768), ("Glacier Peak", -121.1139, 48.1125),
-           ("Mount Rainier", -121.7603, 46.8523), ("Mount St. Helens", -122.1944, 46.1912),
-           ("Mount Adams", -121.4909, 46.2024), ("Mount Hood", -121.6960, 45.3736)],
-    "OR": [("Mount Hood", -121.6960, 45.3736), ("Mount Jefferson", -121.7995, 44.6743),
-           ("Three Sisters", -121.7693, 44.1034), ("Newberry Volcano", -121.2290, 43.7221),
-           ("Crater Lake", -122.1090, 42.9446), ("Mount McLoughlin", -122.3150, 42.4450),
-           ("Mount Adams", -121.4909, 46.2024)],
-}
 # Neighbor names, placed by hand in open ground (lon, lat).
 NEIGHBOR_NAMES = {
     "WA": [("BRITISH COLUMBIA", -120.3, 49.35), ("IDAHO", -116.35, 47.3),
@@ -99,26 +90,77 @@ LEFT, WIDTH = 0.05, 0.90
 MAP_TOP = 0.925
 
 # ---------- legend (custom: big swatch, bold name, gray detail line) ----------
+# Detail lines are measured and word-wrapped to their column, so a long
+# one never runs into the next block; a row grows to fit its tallest entry.
 keys = [k for k in vp.ORDER[args.state] if k in provinces]
 COLS = 2
-ROW_H = 0.052
 SW_W, SW_H = 0.042, 0.032
+TEXT_DX = SW_W + 0.012
+TITLE_PT, DETAIL_PT = 11.5, 7.6
+DETAIL_LINE = 0.0145          # figure fraction per detail line
+ROW_GAP = 0.016
 col_w = WIDTH / COLS
+text_w = col_w - TEXT_DX - 0.015
 rows = -(-len(keys) // COLS)
-LEGEND_BOTTOM = 0.045
-legend_top = LEGEND_BOTTOM + rows * ROW_H
+renderer = fig.canvas.get_renderer()
+
+
+def text_width(txt, font, size):
+    t = fig.text(0, 0, txt, fontproperties=font, fontsize=size)
+    w = fig.transFigure.inverted().transform(t.get_window_extent(renderer))[:, 0]
+    t.remove()
+    return w[1] - w[0]
+
+
+def wrap(txt, font, size, width):
+    # break at "; " first, then between words
+    lines = []
+    for part in txt.split("; "):
+        cur = ""
+        for word in part.split(" "):
+            trial = f"{cur} {word}".strip()
+            if cur and text_width(trial, font, size) > width:
+                lines.append(cur)
+                cur = word
+            else:
+                cur = trial
+        lines.append(cur)
+    # re-join "; " pieces that fit on one line together
+    out = [lines[0]]
+    for ln in lines[1:]:
+        if text_width(f"{out[-1]}; {ln}", font, size) <= width and not out[-1].endswith(","):
+            out[-1] = f"{out[-1]}; {ln}"
+        else:
+            out.append(ln)
+    return out
+
+
+entries = []
 for i, k in enumerate(keys):
-    # fill down each column, so the order reads top-to-bottom, left-to-right
-    col, row = divmod(i, rows)
-    x = LEFT + col * col_w
-    y = legend_top - (row + 1) * ROW_H + (ROW_H - SW_H) / 2
-    fig.patches.append(Rectangle((x, y), SW_W, SW_H, transform=fig.transFigure,
-                                 facecolor=vp.PROVINCES[k], edgecolor=INK, linewidth=0.5))
     title, detail = vp.LABELS[args.state][k]
-    fig.text(x + SW_W + 0.012, y + SW_H * 0.62, title, fontproperties=f_med, fontsize=11.5,
-             color=INK, va="center")
-    fig.text(x + SW_W + 0.012, y + SW_H * 0.02, detail, fontproperties=f_reg, fontsize=7.6,
-             color="#5a584f", va="center")
+    entries.append((k, title, wrap(detail, f_reg, DETAIL_PT, text_w)))
+grid = [[None] * COLS for _ in range(rows)]
+for i, e in enumerate(entries):
+    col, row = divmod(i, rows)  # fill down each column: reads top-to-bottom, left-to-right
+    grid[row][col] = e
+row_h = [max(SW_H + 0.004, 0.022 + DETAIL_LINE * max(len(e[2]) for e in r if e)) + ROW_GAP
+         for r in grid]
+LEGEND_BOTTOM = 0.045
+legend_top = LEGEND_BOTTOM + sum(row_h)
+y_top = legend_top
+for r, h in zip(grid, row_h):
+    for col, e in enumerate(r):
+        if not e:
+            continue
+        k, title, lines = e
+        x = LEFT + col * col_w
+        fig.patches.append(Rectangle((x, y_top - SW_H), SW_W, SW_H, transform=fig.transFigure,
+                                     facecolor=vp.PROVINCES[k], edgecolor=INK, linewidth=0.5))
+        fig.text(x + TEXT_DX, y_top + 0.002, title, fontproperties=f_med, fontsize=TITLE_PT,
+                 color=INK, va="top")
+        fig.text(x + TEXT_DX, y_top - 0.022, "\n".join(lines), fontproperties=f_reg,
+                 fontsize=DETAIL_PT, color="#5a584f", va="top", linespacing=1.35)
+    y_top -= h
 
 # ---------- map box and extent: state + margin, stretched to fill the box ----------
 # Set in projected meters, so the map fills its box exactly (a lon/lat
@@ -145,6 +187,29 @@ if half_w / half_h > target:
     half_h = half_w / target
 else:
     half_w = half_h * target
+# Grow the extent until the logo corner and the scale-bar corner are off
+# the state (Oregon's corners reach the frame at the default margin).
+LOGO_PATH = "../assets/ingalls_weather_logo.png"
+logo_img = plt.imread(LOGO_PATH) if os.path.exists(LOGO_PATH) else None
+LOGO_FRAC = 0.10                                   # of the map's width
+INSET_IN = 22 / DPI
+logo_hw = (LOGO_FRAC * box_w_in * (logo_img.shape[0] / logo_img.shape[1]) if logo_img is not None
+           else 0) / box_h_in
+corners = [  # (x0, y0, x1, y1) as fractions of the map box, with a little air
+    (1 - LOGO_FRAC - 2 * INSET_IN / box_w_in, 0, 1, logo_hw + 2 * INSET_IN / box_h_in)
+    if logo_corner == "bottom-right" else
+    (1 - LOGO_FRAC - 2 * INSET_IN / box_w_in, 1 - logo_hw - 2 * INSET_IN / box_h_in, 1, 1),
+    (0, 0, 0.30, 0.09),                           # scale bar
+]
+state_proj = shapely.transform(
+    state_land, lambda xy: proj.transform_points(pc, xy[:, 0], xy[:, 1])[:, :2]).buffer(0)
+for _ in range(30):
+    xmin, ymin = pcx - half_w, pcy - half_h
+    boxes = [box(xmin + a * 2 * half_w, ymin + b * 2 * half_h, xmin + c * 2 * half_w,
+                 ymin + d * 2 * half_h) for a, b, c, d in corners]
+    if not any(b.intersects(state_proj) for b in boxes):
+        break
+    half_w, half_h = half_w * 1.02, half_h * 1.02
 ax.set_xlim(pcx - half_w, pcx + half_w)
 ax.set_ylim(pcy - half_h, pcy + half_h)
 
@@ -203,7 +268,7 @@ for frac, lab in [(0, "0"), (0.5, f"{MILES // 2}"), (1, f"{MILES} miles")]:
         fontproperties=f_reg, fontsize=8.5, color=INK, zorder=10,
         path_effects=[pe.withStroke(linewidth=2.2, foreground="white", alpha=0.8)]))
 
-# ---------- labels: neighbors, volcanoes, cities (no overlaps) ----------
+# ---------- labels: neighbors, cities (no overlaps) ----------
 fig.canvas.draw()
 renderer = fig.canvas.get_renderer()
 ax_box = ax.get_window_extent(renderer)
@@ -242,7 +307,7 @@ for name, lon, lat in NEIGHBOR_NAMES[args.state]:
         t.remove()
 
 
-def place_label(lon, lat, text, marker, font, size, ms):
+def place_label(lon, lat, text, font, size, ms):
     xy = ax.transData.transform(proj.transform_point(lon, lat, pc))
     dot = (xy[0] - ms, xy[1] - ms, xy[0] + ms, xy[1] + ms)
     if not in_frame(dot) or any(overlaps(dot, t, 0) for t in taken):
@@ -256,23 +321,17 @@ def place_label(lon, lat, text, marker, font, size, ms):
         b = bbox(t)
         if in_frame(b) and not any(overlaps(b, o) for o in taken) and not overlaps(b, dot):
             t.set_path_effects([pe.withStroke(linewidth=2.4, foreground="white", alpha=0.85)])
-            if marker == "^":
-                ax.plot(lon, lat, marker="^", markersize=8, color="black",
-                        markeredgecolor="white", markeredgewidth=0.9, transform=pc, zorder=8)
-            else:
-                ax.plot(lon, lat, marker="o", markersize=4.5, color="black",
-                        markeredgecolor="white", markeredgewidth=0.8, transform=pc, zorder=8)
+            ax.plot(lon, lat, marker="o", markersize=4.5, color="black",
+                    markeredgecolor="white", markeredgewidth=0.8, transform=pc, zorder=8)
             taken.extend([b, dot])
             return True
         t.remove()
     return False
 
 
-for name, lon, lat in VOLCANOES[args.state]:
-    place_label(lon, lat, name, "^", f_reg, 9.5, 5)
 for f in sorted(places, key=lambda f: f["properties"]["rank"]):
     lon, lat = f["geometry"]["coordinates"]
-    place_label(lon, lat, f["properties"]["name"], "o", f_med, 10.5, 4)
+    place_label(lon, lat, f["properties"]["name"], f_med, 10.5, 4)
 
 # ---------- frame ----------
 ax.spines["geo"].set_edgecolor("black")
@@ -282,12 +341,10 @@ fig.canvas.draw()
 map_pos = ax.get_position()
 
 # ---------- logo (bottom-right inside the frame) ----------
-LOGO_PATH = "../assets/ingalls_weather_logo.png"
-if os.path.exists(LOGO_PATH):
-    logo_img = plt.imread(LOGO_PATH)
+if logo_img is not None:
     img_h, img_w = logo_img.shape[:2]
     inset = 22 / (FIG * DPI)
-    logo_w = 0.10 * (map_pos.x1 - map_pos.x0)
+    logo_w = LOGO_FRAC * (map_pos.x1 - map_pos.x0)
     logo_h = logo_w * (img_h / img_w)
     logo_y = map_pos.y1 - inset - logo_h if logo_corner == "top-right" else map_pos.y0 + inset
     logo_ax = fig.add_axes([map_pos.x1 - inset - logo_w, logo_y, logo_w, logo_h], zorder=20)

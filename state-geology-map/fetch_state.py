@@ -153,6 +153,28 @@ def geology_wa():
     return out
 
 
+def simcoe_100k():
+    """The Simcoe Mountains volcanic field from DNR's 1:100,000 map (see
+    volcanic_provinces.SIMCOE_100K), cached in data/wa_simcoe_100k.geojson."""
+    path = "data/wa_simcoe_100k.geojson"
+    if not os.path.exists(path):
+        x0, y0, x1, y1 = volcanic_provinces.SIMCOE_ENVELOPE
+        env = {"xmin": x0, "ymin": y0, "xmax": x1, "ymax": y1, "spatialReference": {"wkid": 4326}}
+        dmu = fg.dnr_dmu()
+        out = []
+        for f in fg.dnr_query(fg.UNITS_LAYER, env, "MAP_UNIT_100K"):
+            sym = f["properties"]["MAP_UNIT_100K"]
+            uname, age, desc = dmu.get(sym, ("", "", ""))
+            if not volcanic_provinces.SIMCOE_100K.search(f"{uname} {desc}"):
+                continue
+            if geology_wadnr.classify(sym, uname, age, desc) not in ("cz_volcanic", "plutonic"):
+                continue  # e.g. Troutdale Formation gravels that carry Simcoe clasts
+            out.append({"type": "Feature", "properties": {"code": sym, "name": uname, "age": age},
+                        "geometry": fg.round_coords(mapping(shape(f["geometry"]).buffer(0)), 5)})
+        fg.write(out, path)
+    return [shape(f["geometry"]) for f in json.load(open(path))["features"]]
+
+
 def geology_or():
     """Statewide OGDC-7, read whole (it is Oregon's own compilation) and
     classified like ../county-geology-map's geology_or; clipping to the
@@ -223,19 +245,27 @@ def main():
     feats = json.load(open(raw_path))["features"]
 
     print("grouping units into volcanic provinces ...")
-    by_prov, unit_count = {}, {}
+    by_prov = {}
     for f in feats:
         g = shape(f["geometry"])
         c = g.representative_point()
         prov = volcanic_provinces.classify(args.state, f["properties"], c.x, c.y)
         if prov:
             by_prov.setdefault(prov, []).append(g)
+    cut = None
+    if args.state == "WA":
+        simcoe = simcoe_100k()
+        by_prov["simcoe"] = simcoe
+        cut = unary_union(simcoe).buffer(0)
     land_prep = land.buffer(0.002)  # a hair past the shoreline; the outline covers the seam
     out = []
     for prov in volcanic_provinces.ORDER[args.state]:
         if prov not in by_prov:
             continue
-        g = fg.clean_polygon(generalize(by_prov[prov]).intersection(land_prep))
+        g = generalize(by_prov[prov])
+        if cut is not None and prov != "simcoe":
+            g = g.difference(cut)
+        g = fg.clean_polygon(g.intersection(land_prep))
         km2 = gpd.GeoSeries([g], crs=4326).to_crs(ALBERS).area.iloc[0] / 1e6
         print(f"  {prov}: {len(by_prov[prov])} units, {km2:,.0f} km2")
         out.append({"type": "Feature", "properties": {"province": prov, "km2": round(km2)},

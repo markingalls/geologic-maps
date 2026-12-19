@@ -17,7 +17,9 @@ import re
 # Legend order (youngest province first, intrusive rocks last) and colors.
 PROVINCES = {
     "cascade_arc": "#D7442E",
+    "simcoe": "#D45FA0",
     "high_lava_plains": "#9B5FB5",
+    "strawberry": "#34508A",
     "crb": "#E39B2D",
     "eocene_oligocene": "#73AD3C",
     "siletzia": "#2C8C87",
@@ -28,11 +30,13 @@ LABELS = {
     "WA": {
         "cascade_arc": ("Cascade Arc volcanic rocks",
                         "Rainier, St. Helens, Adams & older arc lavas; ~42 million years ago to today"),
+        "simcoe": ("Simcoe Volcanics",
+                   "Simcoe Mountains volcanic field, east of Mount Adams; ~4.5–0.6 million years ago"),
         "crb": ("Columbia River Basalt", "flood basalts, ~17–6 million years ago"),
         "eocene_oligocene": ("Eocene volcanic rocks",
                              "Sanpoil, Klondike Mountain & Naches; ~55–45 million years ago"),
-        "siletzia": ("Crescent Formation basalts",
-                     "Siletzia seafloor & seamounts; ~55–45 million years ago"),
+        "siletzia": ("Crescent Formation & Coast Range basalts",
+                     "Siletzia seafloor & seamounts, Goble Volcanics; ~55–35 million years ago"),
         "intrusive": ("Granite & other intrusive rocks",
                       "North Cascades, Okanogan & Kaniksu batholiths"),
     },
@@ -41,10 +45,13 @@ LABELS = {
                         "Western & High Cascades; ~40 million years ago to today"),
         "high_lava_plains": ("High Lava Plains & SE Oregon volcanic fields",
                              "Newberry, Owyhee & McDermitt; ~17 million years ago to today"),
+        "strawberry": ("Strawberry Volcanics",
+                       "Strawberry Mountains volcanic field; ~16–15 million years ago"),
         "crb": ("Columbia River Basalt", "incl. Steens Basalt; ~17–6 million years ago"),
         "eocene_oligocene": ("John Day & Clarno volcanic rocks", "~54–20 million years ago"),
         "siletzia": ("Coast Range basalts",
-                     "Siletz River Volcanics (Siletzia) & Tillamook; ~56–35 million years ago"),
+                     "Siletz River Volcanics (Siletzia), Tillamook, Hembre Ridge & Goble; "
+                     "~56–35 million years ago"),
         "intrusive": ("Granite & other intrusive rocks", "Klamath & Blue Mountains plutons"),
     },
 }
@@ -56,16 +63,20 @@ OR_GROUPS = {
     "cascade_arc": {"Late High Cascade Volcanics", "Early High Cascade Volcanics",
                     "Late Western Cascade Volcanics", "Early Western Cascade Volcanics",
                     "Little Butte Volcanics", "Boring Volcanic Field", "Dalles Group",
-                    "Goble Group", "Hembre Ridge-Three Rivers Group", "Willamette Group"},
+                    "Willamette Group"},
     "high_lava_plains": {"High Lava Plains Volcanic Province", "Harney Basin Volcanic Field",
                          "Winema Volcanic Field", "Early Winema Volcanic Field",
-                         "Quaternary Winema Volcanic Field", "Strawberry Volcanics",
+                         "Quaternary Winema Volcanic Field",
                          "Powder River Volcanic Field", "Oregon-Idaho Graben",
                          "Lake Owyhee Volcanic Field", "McDermitt Volcanic Field",
                          "Northern Nevada Volcanics", "Kivett Volcanics"},
+    "strawberry": {"Strawberry Volcanics"},
     "eocene_oligocene": {"John Day/Clarno Group", "Paleogene volcanic rocks"},
     "siletzia": {"Siletz Terrane", "Yachats-Tillamook Group", "Coastal Alkalic Basalts",
-                 "Coastal Intrusives Group", "Elkton-Yamhill Group"},
+                 "Coastal Intrusives Group", "Elkton-Yamhill Group",
+                 # Eocene forearc basalts of the northern Coast Range (St. Helens,
+                 # Vernonia, Tillamook Highlands) -- not the Cascade Arc
+                 "Goble Group", "Hembre Ridge-Three Rivers Group"},
 }
 OR_BY_GROUP = {g: k for k, gs in OR_GROUPS.items() for g in gs}
 # The Cascade crest, roughly: generic "Neogene" / "Quaternary" volcanic
@@ -90,6 +101,15 @@ def _or(p, cls, lon):
 
 # ---------- Washington: DNR 1:250k units are generic, so age + place ----------
 CRESCENT = re.compile(r"Cres?cent|Metchosin", re.I)
+# Simcoe Mountains volcanic field. DNR's 1:250k units there are unnamed
+# ("Basalt flows, Pleistocene-Pliocene") and run continuously into Mount
+# Adams' lavas, so fetch_state.py draws the field from DNR's 1:100k map
+# instead: every volcanic unit whose name or description names Simcoe
+# (the "Simcoe Mountains, volcanic rocks of" units plus the Lincoln Plateau,
+# Balch Lake and County Park basalts). That area is then cut out of the
+# other provinces.
+SIMCOE_100K = re.compile(r"Simcoe", re.I)
+SIMCOE_ENVELOPE = (-121.7, 45.55, -120.2, 46.55)  # lon/lat box the 100k query covers
 
 
 def _wa(p, cls, lon, lat):
@@ -109,7 +129,9 @@ def _wa(p, cls, lon, lat):
             return "siletzia"           # Olympic & Willapa Hills basalts
         if lat > 47.0 or lon > -121.0:
             return "eocene_oligocene"   # Naches, Barlow Pass, Teanaway; Sanpoil & Klondike Mtn.
-        return "cascade_arc"            # SW WA: Northcraft & Goble, the earliest arc lavas
+        if lon < -122.6 and re.search(r"basalt", p.get("name") or "", re.I):
+            return "siletzia"           # SW WA: Goble Volcanics, Coast Range forearc basalts
+        return "cascade_arc"            # SW WA: Northcraft andesites, the earliest arc lavas
     return "cascade_arc"
 
 

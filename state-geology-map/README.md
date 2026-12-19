@@ -9,11 +9,13 @@ logo and credit line match the county series in
 
 | Province (key) | Washington | Oregon |
 |---|---|---|
-| `cascade_arc` | Cascade Arc: Oligocene–today lavas, plus SW WA's Eocene Northcraft & Goble | DOGAMI's Western & High Cascades, Little Butte, Boring, Dalles, Goble groups |
-| `high_lava_plains` | – | High Lava Plains, Harney Basin, Winema, Strawberry, Powder River, Owyhee, McDermitt... |
+| `cascade_arc` | Cascade Arc: Oligocene–today lavas, plus SW WA's Eocene Northcraft andesites | DOGAMI's Western & High Cascades, Little Butte, Boring, Dalles groups |
+| `simcoe` | Simcoe Volcanics, drawn from DNR's 1:100k units that name Simcoe | – |
+| `high_lava_plains` | – | High Lava Plains, Harney Basin, Winema, Powder River, Owyhee, McDermitt... |
+| `strawberry` | – | Strawberry Volcanics |
 | `crb` | Columbia River Basalt (all formations) | Columbia River Basalt, incl. Steens |
 | `eocene_oligocene` | Eocene volcanics: Sanpoil & Klondike Mtn. (NE), Naches/Barlow Pass/Teanaway | John Day & Clarno |
-| `siletzia` | Crescent Formation and Olympic/Willapa Hills Eocene basalts | Siletz River Volcanics, Tillamook, Yachats, coastal sills |
+| `siletzia` | Crescent Formation, Olympic/Willapa Hills Eocene basalts, Goble Volcanics | Siletz River Volcanics, Tillamook, Yachats, Hembre Ridge, Goble, coastal sills |
 | `intrusive` | every intrusive unit | every intrusive unit (except Coast Range sills) |
 
 The rules are in [`../maps/volcanic_provinces.py`](../maps/volcanic_provinces.py).
@@ -21,7 +23,10 @@ Oregon's OGDC-7 tags every unit with its volcanic province
 (`ThematicTerraneGroup`), so the rules there are a lookup. Leftover
 generic "Neogene/Quaternary volcanic rocks" are split at the Cascade
 crest (-121.35°). Washington's DNR units are generic ("Andesite flows,
-Oligocene"), so the province comes from age plus location.
+Oligocene"), so the province comes from age plus location. The exception
+is the Simcoe field: its 1:250k lavas are unnamed and run continuously
+into Mount Adams' lavas, so it comes from the named 1:100k units instead
+and is cut out of the other provinces.
 
 ## Files
 
@@ -35,9 +40,11 @@ Oligocene"), so the province comes from age plus location.
   - Census cartographic state/counties (shoreline), TIGER lakes, reservoirs
     and river reaches of 4 km² or more, and the cities in `CITIES`
 - `build_map.py --state WA|OR` -- renders `<st>_volcanic_rocks.png`, with
-  the legend (big swatch, name, age/detail line), major volcanoes, cities
-  (dropped if they would overlap), neighbor names, and a 100-mile scale
-  bar. `--logo-corner` moves the logo; OR defaults to top-right.
+  the legend (big swatch, name, and a detail line word-wrapped to its
+  column), cities (dropped if they would overlap), neighbor names, and a
+  100-mile scale bar. The extent grows until the logo and scale-bar
+  corners are clear of the state. `--logo-corner` moves the logo; OR
+  defaults to top-right.
 
 ## Usage
 
