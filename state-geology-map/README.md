@@ -11,8 +11,8 @@ logo and credit line match the county series in
 |---|---|---|
 | `cascade_arc` | Cascade Arc: Oligocene–today lavas, plus SW WA's Eocene Northcraft andesites | DOGAMI's Western & High Cascades, Little Butte, Boring, Dalles groups |
 | `simcoe` | Simcoe Volcanics, drawn from DNR's 1:100k units that name Simcoe | – |
-| `high_lava_plains` | – | High Lava Plains, Harney Basin, Winema, Powder River... |
-| `yellowstone` | – | the hotspot's plume-head fields: McDermitt, Lake Owyhee, Oregon-Idaho Graben |
+| `high_lava_plains` | – | High Lava Plains, Harney Basin, Winema, Powder River, Lake Owyhee, Oregon-Idaho Graben... |
+| `yellowstone` | – | McDermitt caldera only: the oldest caldera on the Yellowstone hotspot track |
 | `strawberry` | – | Strawberry Volcanics |
 | `crb` | Columbia River Basalt (all formations) | Columbia River Basalt, incl. Steens |
 | `eocene_oligocene` | Eocene volcanics: Sanpoil & Klondike Mtn. (NE), Naches/Barlow Pass/Teanaway | John Day & Clarno |

@@ -44,11 +44,10 @@ LABELS = {
     "OR": {
         "cascade_arc": ("Cascade Arc volcanic rocks",
                         "Western & High Cascades; ~40 million years ago to today"),
-        "yellowstone": ("Yellowstone hotspot volcanic fields",
-                        "the hotspot's first eruptions: McDermitt caldera & Lake Owyhee; "
-                        "~16.5–15 million years ago"),
+        "yellowstone": ("Yellowstone hotspot: McDermitt caldera",
+                        "the oldest caldera on the hotspot track; ~16.5–15.5 million years ago"),
         "high_lava_plains": ("High Lava Plains & SE Oregon volcanic fields",
-                             "Newberry, Harney Basin & Winema; ~15 million years ago to today"),
+                             "Newberry, Harney Basin, Owyhee & Winema; ~16 million years ago to today"),
         "strawberry": ("Strawberry Volcanics",
                        "Strawberry Mountains volcanic field; ~16–15 million years ago"),
         "crb": ("Columbia River Basalt", "incl. Steens Basalt; ~17–6 million years ago"),
@@ -71,12 +70,16 @@ OR_GROUPS = {
     "high_lava_plains": {"High Lava Plains Volcanic Province", "Harney Basin Volcanic Field",
                          "Winema Volcanic Field", "Early Winema Volcanic Field",
                          "Quaternary Winema Volcanic Field",
-                         "Powder River Volcanic Field", "Kivett Volcanics"},
-    # The Yellowstone hotspot's plume-head eruptions, ~16.5-15 Ma: the
-    # McDermitt caldera complex (the oldest caldera on the hotspot track),
-    # the Lake Owyhee field and the Oregon-Idaho Graben beside it.
-    "yellowstone": {"McDermitt Volcanic Field", "Northern Nevada Volcanics",
-                    "Lake Owyhee Volcanic Field", "Oregon-Idaho Graben"},
+                         "Powder River Volcanic Field", "Kivett Volcanics",
+                         # mid-Miocene silicic fields some tie to the Yellowstone
+                         # plume head, but off the hotspot track itself
+                         "Lake Owyhee Volcanic Field", "Oregon-Idaho Graben",
+                         "Northern Nevada Volcanics"},
+    # Only the McDermitt caldera complex: the oldest caldera on the
+    # Yellowstone hotspot track, which is well established. (Lake Owyhee and
+    # the Oregon-Idaho Graben are sometimes linked to the plume head, but
+    # that's an interpretation, so they stay with the volcanic fields.)
+    "yellowstone": {"McDermitt Volcanic Field"},
     "strawberry": {"Strawberry Volcanics"},
     "eocene_oligocene": {"John Day/Clarno Group", "Paleogene volcanic rocks"},
     "siletzia": {"Siletz Terrane", "Yachats-Tillamook Group", "Coastal Alkalic Basalts",
